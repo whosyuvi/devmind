@@ -52,9 +52,11 @@ def list_eligible_files(repo_path: Path) -> list[dict]:
     files = []
     for folder, dirs, names in os.walk(repo_path):
         # Editing dirs in place stops os.walk from entering junk folders
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
         for name in names:
-            if name in SKIP_FILES:
+            if name in SKIP_FILES or name.startswith("."):
+                continue
+            if name.upper().startswith(("LICENSE", "COPYING")):
                 continue
             path = Path(folder) / name
             # Skip symlinks: they can point to files outside the repo
