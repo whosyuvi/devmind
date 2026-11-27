@@ -18,3 +18,8 @@ def test_search_rejects_empty_question():
 def test_ask_rejects_empty_question():
     response = client.get("/ask", params={"owner": "a", "name": "b", "q": ""})
     assert response.status_code == 422
+
+def test_home_serves_frontend():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]

@@ -1,10 +1,21 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from google.genai import errors as genai_errors
 
 from app.answer import answer_question
 from app.search import search_repo
 
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
 app = FastAPI(title="DevMind")
+
+
+@app.get("/", include_in_schema=False)
+def frontend() -> FileResponse:
+    """Serve the single-page frontend."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")

@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevMind · Ask any repository</title>
+<meta name="description" content="Ask questions about a GitHub repository and get answers with exact file and line citations.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M9 11h14M9 16h9M9 21h11' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #07070c;
+    --surface: rgba(255, 255, 255, 0.035);
+    --surface-2: rgba(255, 255, 255, 0.06);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-2: rgba(255, 255, 255, 0.16);
+    --text: #eef0f7;
+    --muted: #8b90a3;
+    --faint: #5c6175;
+    --a: #7c5cff;
+    --b: #22d3ee;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --grad: linear-gradient(120deg, var(--a), var(--b));
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --radius: 20px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { color-scheme: dark; }
+
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* ---------- Background ---------- */
+  .ambient { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.45;
+    animation: drift 22s var(--ease) infinite alternate;
+  }
+  .o1 { width: 520px; height: 520px; background: var(--a); top: -140px; left: -120px; }
+  .o2 { width: 460px; height: 460px; background: var(--b); bottom: -160px; right: -120px; animation-duration: 28s; animation-delay: -6s; }
+  .o3 { width: 300px; height: 300px; background: #ec4899; top: 40%; left: 55%; opacity: 0.2; animation-duration: 31s; animation-delay: -12s; }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(60px, -40px, 0) scale(1.12); }
+  }
+  .spotlight {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(520px circle at var(--sx, 50%) var(--sy, 30%), rgba(124, 92, 255, 0.13), transparent 62%);
+  }
+
+  /* ---------- Layout ---------- */
+  .shell { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; }
+
+  /* ---------- Reveal on load ---------- */
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+  .reveal { opacity: 0; animation: reveal 0.9s var(--ease) forwards; animation-delay: calc(var(--d, 0) * 120ms); }
+
+  /* ---------- Header ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 56px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: -0.02em; font-size: 17px; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 11px; background: var(--grad);
+    display: grid; place-items: center; box-shadow: 0 8px 30px -8px rgba(124, 92, 255, 0.7);
+  }
+  .mark svg { width: 18px; height: 18px; }
+  .status {
+    font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px;
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); transition: background 0.4s var(--ease); }
+  .dot.on { background: var(--ok); animation: ping 2.4s infinite; }
+  .dot.off { background: var(--bad); }
+  @keyframes ping {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+    70%, 100% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); }
+  }
+
+  /* ---------- Hero ---------- */
+  h1 {
+    font-size: clamp(38px, 6vw, 64px); line-height: 1.03; letter-spacing: -0.04em; font-weight: 700;
+  }
+  .grad {
+    background: var(--grad); background-size: 200% auto;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: sheen 6s linear infinite;
+  }
+  @keyframes sheen { to { background-position: 200% center; } }
+  .lead { color: var(--muted); font-size: 17px; max-width: 580px; margin-top: 20px; }
+
+  /* ---------- Composer ---------- */
+  .glass {
+    background: var(--surface); border: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-radius: var(--radius);
+    box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .composer { margin-top: 44px; padding: 22px; transition: border-color 0.4s var(--ease); }
+  .composer:focus-within { border-color: rgba(124, 92, 255, 0.4); }
+  .field { position: relative; margin-bottom: 14px; }
+  .field label {
+    display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--faint); margin: 0 0 8px 4px; font-weight: 600;
+  }
+  input, textarea {
+    width: 100%; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); color: var(--text);
+    border-radius: 14px; padding: 14px 16px; font: inherit; outline: none;
+    transition: border-color 0.3s var(--ease), box-shadow 0.3s var(--ease), background 0.3s var(--ease);
+  }
+  input::placeholder, textarea::placeholder { color: var(--faint); }
+  input:focus, textarea:focus {
+    border-color: rgba(124, 92, 255, 0.7); box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.15); background: rgba(0, 0, 0, 0.4);
+  }
+  textarea { resize: none; min-height: 80px; }
+  .counter { position: absolute; right: 14px; bottom: 10px; font-size: 11px; color: var(--faint); transition: color 0.3s; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 6px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    font: inherit; font-size: 12.5px; color: var(--muted); background: var(--surface-2);
+    border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    transition: transform 0.35s var(--spring), color 0.2s, border-color 0.2s, background 0.2s;
+  }
+  .chip:hover { color: var(--text); border-color: var(--line-2); transform: translateY(-2px); }
+  .chip:active { transform: scale(0.96); }
+
+  /* ---------- Button ---------- */
+  .btn {
+    --mx: 0px; --my: 0px;
+    position: relative; overflow: hidden; border: 0; cursor: pointer; font: inherit; font-weight: 600; color: #fff;
+    background: var(--grad); background-size: 200% auto; padding: 14px 26px; border-radius: 14px;
+    display: inline-flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 40px -12px rgba(124, 92, 255, 0.8);
+    transform: translate(var(--mx), var(--my));
+    transition: transform 0.35s var(--ease), box-shadow 0.45s var(--ease), background-position 0.6s var(--ease);
+  }
+  .btn:hover { background-position: 100% 0; box-shadow: 0 18px 50px -12px rgba(124, 92, 255, 0.9); }
+  .btn:active { transform: translate(var(--mx), var(--my)) scale(0.97); }
+  .btn:disabled { cursor: progress; filter: saturate(0.6) brightness(0.9); }
+  .btn .arrow { transition: transform 0.5s var(--spring); }
+  .btn:hover .arrow { transform: translateX(4px); }
+  .btn.loading .arrow { display: none; }
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff; animation: spin 0.8s linear infinite; display: none;
+  }
+  .btn.loading .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ripple {
+    position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.45);
+    transform: scale(0); animation: ripple 0.7s var(--ease) forwards; pointer-events: none;
+  }
+  @keyframes ripple { to { transform: scale(4); opacity: 0; } }
+
+  /* ---------- Progress line ---------- */
+  .progress { height: 2px; margin-top: 18px; border-radius: 2px; overflow: hidden; position: relative; }
+  .progress i {
+    position: absolute; inset: 0; width: 40%; background: var(--grad); border-radius: 2px;
+    transform: translateX(-100%); opacity: 0;
+  }
+  .progress.active i { opacity: 1; animation: slide 1.6s var(--ease) infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+  /* ---------- Output cards ---------- */
+  #output { margin-top: 36px; display: grid; gap: 18px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 28px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    animation: rise 0.7s var(--ease) both;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px) scale(0.99); filter: blur(6px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+  .card.leaving { animation: out 0.32s var(--ease) forwards; }
+  @keyframes out { to { opacity: 0; transform: translateY(-8px) scale(0.98); filter: blur(4px); } }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--faint); font-weight: 600; }
+  .ghost {
+    font: inherit; font-size: 12px; color: var(--muted); background: transparent;
+    border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; cursor: pointer;
+    transition: all 0.25s var(--ease);
+  }
+  .ghost:hover { color: var(--text); border-color: var(--line-2); background: var(--surface-2); }
+  .ghost:active { transform: scale(0.95); }
+
+  /* ---------- Answer typography ---------- */
+  .answer .blk { opacity: 0; animation: rise 0.6s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms); }
+  .answer p { margin: 0 0 12px; color: #dcdfea; }
+  .answer h4 { font-size: 15px; margin: 20px 0 8px; font-weight: 650; color: var(--text); }
+  .answer ul, .answer ol { padding-left: 22px; margin: 0 0 12px; color: #dcdfea; }
+  .answer li { margin: 6px 0; }
+  .answer li::marker { color: var(--a); }
+  .answer strong { color: var(--text); font-weight: 650; }
+  .answer code {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.88em;
+    background: rgba(124, 92, 255, 0.14); color: #c9bfff; padding: 2px 6px; border-radius: 6px;
+  }
+  .cite {
+    display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; margin: 0 2px;
+    border-radius: 7px; font: 600 11px/1 ui-monospace, Consolas, monospace; color: #c9bfff;
+    background: rgba(124, 92, 255, 0.16); border: 1px solid rgba(124, 92, 255, 0.35);
+    cursor: pointer; vertical-align: 1px;
+    transition: transform 0.35s var(--spring), background 0.2s, color 0.2s;
+  }
+  .cite:hover { background: var(--a); color: #fff; transform: translateY(-2px) scale(1.06); }
+  .cite:focus-visible { outline: 2px solid var(--b); outline-offset: 2px; }
+
+  /* ---------- Sources ---------- */
+  .src { display: grid; gap: 12px; }
+  .src-item { opacity: 0; animation: rise 0.6s var(--ease) both; animation-delay: calc(var(--i, 0) * 80ms); }
+  .source {
+    position: relative; padding: 18px 20px; border-radius: 16px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line);
+    transition: border-color 0.35s var(--ease), transform 0.45s var(--spring), background 0.35s var(--ease);
+  }
+  .source:hover { border-color: var(--line-2); transform: translateY(-2px); background: rgba(255, 255, 255, 0.045); }
+  .source.flash { animation: flash 1.4s var(--ease); }
+  @keyframes flash {
+    0% { box-shadow: 0 0 0 0 rgba(124, 92, 255, 0.7); }
+    100% { box-shadow: 0 0 0 18px rgba(124, 92, 255, 0); }
+  }
+  .src-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .num {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none;
+    background: var(--grad); font: 700 12px/1 ui-monospace, monospace; color: #fff;
+  }
+  .path { font: 500 13.5px/1.4 ui-monospace, Consolas, monospace; color: var(--text); word-break: break-all; }
+  .lines { font: 12px ui-monospace, monospace; color: var(--faint); margin-left: auto; }
+  .snippet {
+    margin-top: 12px; font: 12.5px/1.6 ui-monospace, Consolas, monospace; color: var(--muted);
+    white-space: pre-wrap; word-break: break-word; max-height: 88px; overflow: hidden; position: relative;
+    transition: max-height 0.6s var(--ease);
+  }
+  .snippet::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px;
+    background: linear-gradient(transparent, rgba(12, 12, 20, 0.95)); transition: opacity 0.4s;
+  }
+  .source.open .snippet { max-height: 520px; }
+  .source.open .snippet::after { opacity: 0; }
+  .src-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+  /* ---------- Loading ---------- */
+  .steps { list-style: none; padding: 0; }
+  .steps li {
+    display: flex; align-items: center; gap: 12px; padding: 8px 0; color: var(--faint);
+    transition: color 0.4s var(--ease);
+  }
+  .steps li.on { color: var(--text); }
+  .tick {
+    width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-2); flex: none;
+    display: grid; place-items: center; transition: all 0.5s var(--spring);
+  }
+  .steps li.done .tick { background: var(--ok); border-color: var(--ok); }
+  .steps li.done .tick::after {
+    content: ""; width: 5px; height: 9px; border: solid #06140e; border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-1px, -1px); animation: pop 0.5s var(--spring);
+  }
+  .steps li.current .tick { border-color: var(--b); animation: breathe 1.4s infinite; }
+  @keyframes pop { from { transform: rotate(45deg) scale(0); } to { transform: rotate(45deg) scale(1); } }
+  @keyframes breathe {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35); }
+    50% { box-shadow: 0 0 0 7px rgba(34, 211, 238, 0); }
+  }
+  .skel {
+    height: 12px; border-radius: 6px; margin-bottom: 10px;
+    background: linear-gradient(90deg, var(--surface-2), rgba(255, 255, 255, 0.12), var(--surface-2));
+    background-size: 200% 100%; animation: shimmer 1.6s linear infinite;
+  }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  /* ---------- Errors and notices ---------- */
+  .card.error {
+    border-color: rgba(248, 113, 113, 0.35);
+    animation: rise 0.6s var(--ease) both, shake 0.5s 0.25s var(--ease);
+  }
+  @keyframes shake {
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+  }
+  .error-title { color: var(--bad); font-weight: 600; margin-bottom: 6px; }
+  .notice { color: var(--muted); font-size: 14px; }
+  .warn-line { color: var(--warn); font-size: 13px; margin-top: 12px; }
+
+  .foot { margin-top: 64px; text-align: center; color: var(--faint); font-size: 12.5px; }
+
+    /* ---------- Credit ---------- */
+  .credit { margin-top: 72px; text-align: center; }
+  .credit-card {
+    display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
+    padding: 12px 20px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line);
+    font-size: 13px; color: var(--muted);
+  }
+  .credit-card strong { color: var(--text); font-weight: 600; }
+  .credit-card a { color: var(--b); text-decoration: none; transition: opacity 0.2s; }
+  .credit-card a:hover { opacity: 0.7; }
+  .credit-mark {
+    font-weight: 700; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .foot-line { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  /* ---------- Small screens ---------- */
+  @media (max-width: 640px) {
+    .shell { padding: 28px 16px 60px; }
+    .top { margin-bottom: 40px; }
+    .composer { padding: 18px; margin-top: 32px; }
+    .row { flex-direction: column-reverse; align-items: stretch; }
+    .btn { justify-content: center; }
+    .card { padding: 22px 20px; }
+    .lines { margin-left: 0; width: 100%; }
+  }
+
+  /* ---------- Respect reduced motion ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .orb { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true">
+  <span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span>
+</div>
+<div class="spotlight" id="spotlight" aria-hidden="true"></div>
+
+<main class="shell">
+  <header class="top reveal" style="--d: 0">
+    <div class="brand">
+      <span class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h10M4 17h12"/>
+        </svg>
+      </span>
+      DevMind
+    </div>
+    <div class="status" id="status">
+      <span class="dot" id="dot"></span>
+      <span id="statusText">Checking API…</span>
+    </div>
+  </header>
+
+  <section>
+    <h1 class="reveal" style="--d: 1">Ask any codebase.<br><span class="grad">Get answers with receipts.</span></h1>
+    <p class="lead reveal" style="--d: 2">DevMind finds the exact files and lines that matter, then writes an answer that cites them, so every claim can be checked.</p>
+  </section>
+
+  <form class="composer glass reveal" id="form" style="--d: 3" autocomplete="off" novalidate>
+    <div class="field">
+      <label for="repo">Repository</label>
+      <input id="repo" name="repo" value="pallets/click" placeholder="pallets/click or a GitHub URL" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="question">Question</label>
+      <textarea id="question" name="question" rows="2" maxlength="500" placeholder="How are command line options parsed?"></textarea>
+      <span class="counter" id="counter">0 / 500</span>
+    </div>
+    <div class="row">
+      <div class="chips" id="examples"></div>
+      <button class="btn" id="submit" type="submit">
+        <span class="spinner" aria-hidden="true"></span>
+        <span class="label">Ask DevMind</span>
+        <span class="arrow" aria-hidden="true">→</span>
+      </button>
+    </div>
+    <div class="chips" id="recent" style="margin-top: 14px"></div>
+    <div class="progress" id="progress"><i></i></div>
+  </form>
+
+  <section id="output" aria-live="polite"></section>
+
+  <footer class="credit">
+  <div class="credit-card">
+    <span class="credit-mark">DevMind</span>
+    <span>Designed &amp; built by <strong>Yuvraj Singh</strong></span>
+    <a href="https://github.com/whosyuvi" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+  <p class="foot-line">© 2026 Yuvraj Singh · </p>
+</footer>
+</main>
+
+<script>
+  const $ = (selector) => document.querySelector(selector);
+
+  const els = {
+    form: $("#form"),
+    repo: $("#repo"),
+    question: $("#question"),
+    counter: $("#counter"),
+    submit: $("#submit"),
+    output: $("#output"),
+    examples: $("#examples"),
+    recent: $("#recent"),
+    progress: $("#progress"),
+    dot: $("#dot"),
+    statusText: $("#statusText"),
+  };
+
+  const EXAMPLES = [
+    { label: "CLI options", q: "How are command line options parsed?" },
+    { label: "Option types", q: "How does option type conversion work?" },
+    { label: "Arguments", q: "How are arguments with nargs handled?" },
+  ];
+  const HISTORY_KEY = "devmind.recent";
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let busy = false;
+
+  /* ---------- Helpers ---------- */
+
+  // Escape anything coming from the server or the user before it touches innerHTML.
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+  }
+
+  // Accepts "owner/name", "github.com/owner/name", or a full GitHub URL.
+  function parseRepo(input) {
+    const cleaned = input.trim()
+      .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+      .replace(/\.git$/, "")
+      .replace(/\/+$/, "");
+    const [owner, name] = cleaned.split("/");
+    const valid = /^[\w.-]+$/;
+    if (!owner || !name || !valid.test(owner) || !valid.test(name)) return null;
+    return { owner, name };
+  }
+
+  class ApiError extends Error {
+    constructor(status, message) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  function describeError(err) {
+    if (err.name === "AbortError") {
+      return ["Taking too long", "The model did not answer within two minutes. Try again in a moment."];
+    }
+    if (err instanceof ApiError) {
+      if (err.status === 503) return ["Gemini is busy", "The model is under heavy demand right now. Wait a minute and try again."];
+      if (err.status === 429) return ["Daily quota reached", "The free-tier limit is used up. It resets once a day."];
+      if (err.status === 422) return ["Check your input", "The repository or question is not valid. The question must be 1 to 500 characters."];
+      return ["Request failed", err.message];
+    }
+    return ["Cannot reach the server", "Make sure the DevMind backend is running on this address."];
+  }
+
+  /* ---------- Background spotlight (eased follow) ---------- */
+
+  (() => {
+    if (REDUCED) return;
+    const root = document.documentElement;
+    let targetX = innerWidth / 2, targetY = innerHeight * 0.3;
+    let x = targetX, y = targetY;
+    addEventListener("pointermove", (e) => { targetX = e.clientX; targetY = e.clientY; }, { passive: true });
+    const frame = () => {
+      x += (targetX - x) * 0.12;
+      y += (targetY - y) * 0.12;
+      root.style.setProperty("--sx", `${x}px`);
+      root.style.setProperty("--sy", `${y}px`);
+      requestAnimationFrame(frame);
+    };
+    frame();
+  })();
+
+  /* ---------- Button: magnetic pull and ripple ---------- */
+
+  els.submit.addEventListener("pointermove", (e) => {
+    if (REDUCED) return;
+    const r = els.submit.getBoundingClientRect();
+    els.submit.style.setProperty("--mx", `${(e.clientX - (r.left + r.width / 2)) * 0.18}px`);
+    els.submit.style.setProperty("--my", `${(e.clientY - (r.top + r.height / 2)) * 0.25}px`);
+  });
+  els.submit.addEventListener("pointerleave", () => {
+    els.submit.style.setProperty("--mx", "0px");
+    els.submit.style.setProperty("--my", "0px");
+  });
+  els.submit.addEventListener("pointerdown", (e) => {
+    if (REDUCED) return;
+    const r = els.submit.getBoundingClientRect();
+    const size = Math.max(r.width, r.height);
+    const dot = document.createElement("span");
+    dot.className = "ripple";
+    dot.style.width = dot.style.height = `${size}px`;
+    dot.style.left = `${e.clientX - r.left - size / 2}px`;
+    dot.style.top = `${e.clientY - r.top - size / 2}px`;
+    els.submit.appendChild(dot);
+    dot.addEventListener("animationend", () => dot.remove());
+  });
+
+  /* ---------- Composer ---------- */
+
+  function updateCounter() {
+    const n = els.question.value.length;
+    els.counter.textContent = `${n} / 500`;
+    els.counter.style.color = n > 450 ? "var(--warn)" : "";
+  }
+  els.question.addEventListener("input", updateCounter);
+
+  els.question.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      run();
+    }
+  });
+
+  // Press "/" anywhere (outside inputs) to jump to the question.
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement.tagName;
+    if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") {
+      e.preventDefault();
+      els.question.focus();
+    }
+  });
+
+  els.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    run();
+  });
+
+  EXAMPLES.forEach((ex) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = ex.label;
+    chip.title = ex.q;
+    chip.addEventListener("click", () => {
+      els.question.value = ex.q;
+      updateCounter();
+      els.question.focus();
+    });
+    els.examples.appendChild(chip);
+  });
+
+  /* ---------- Recent questions (localStorage) ---------- */
+
+  function loadHistory() {
+    try {
+      return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory(entry) {
+    const list = [entry, ...loadHistory().filter((h) => !(h.q === entry.q && h.repo === entry.repo))].slice(0, 5);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+    renderHistory();
+  }
+
+  function renderHistory() {
+    els.recent.innerHTML = "";
+    loadHistory().forEach((h) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = `${h.repo} · ${h.q.length > 34 ? h.q.slice(0, 34) + "…" : h.q}`;
+      chip.addEventListener("click", () => {
+        els.repo.value = h.repo;
+        els.question.value = h.q;
+        updateCounter();
+        run();
+      });
+      els.recent.appendChild(chip);
+    });
+  }
+
+  /* ---------- Health indicator ---------- */
+
+  async function checkHealth() {
+    try {
+      const res = await fetch("/health", { cache: "no-store" });
+      if (!res.ok) throw new Error("bad status");
+      els.dot.className = "dot on";
+      els.statusText.textContent = "API online";
+    } catch {
+      els.dot.className = "dot off";
+      els.statusText.textContent = "API offline";
+    }
+  }
+
+  /* ---------- Answer rendering (small, safe markdown subset) ---------- */
+
+  function inline(text) {
+    return esc(text)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_, nums) =>
+        nums.split(/\s*,\s*/)
+          .map((n) => `<button class="cite" type="button" data-n="${n}">${n}</button>`)
+          .join("")
+      );
+  }
+
+  function renderAnswer(text) {
+    const blocks = [];
+    let listTag = null;
+    let items = [];
+
+    const flushList = () => {
+      if (listTag) blocks.push(`<${listTag}>${items.join("")}</${listTag}>`);
+      listTag = null;
+      items = [];
+    };
+
+    for (const raw of text.split("\n")) {
+      const line = raw.trimEnd();
+      let m;
+      if ((m = line.match(/^\s*[*-]\s+(.*)/))) {
+        if (listTag !== "ul") { flushList(); listTag = "ul"; }
+        items.push(`<li>${inline(m[1])}</li>`);
+      } else if ((m = line.match(/^\s*\d+\.\s+(.*)/))) {
+        if (listTag !== "ol") { flushList(); listTag = "ol"; }
+        items.push(`<li>${inline(m[1])}</li>`);
+      } else if ((m = line.match(/^#{1,4}\s+(.*)/))) {
+        flushList();
+        blocks.push(`<h4>${inline(m[1])}</h4>`);
+      } else if (!line.trim()) {
+        flushList();
+      } else {
+        flushList();
+        blocks.push(`<p>${inline(line)}</p>`);
+      }
+    }
+    flushList();
+    return blocks;
+  }
+
+  function sourceCard(s) {
+    return `
+      <div class="src-item" style="--i: ${s.number - 1}">
+        <article class="source" id="src-${s.number}">
+          <div class="src-top">
+            <span class="num">${esc(s.number)}</span>
+            <span class="path">${esc(s.file_path)}</span>
+            <span class="lines">L${esc(s.start_line)}–${esc(s.end_line)}</span>
+          </div>
+          <div class="snippet">${esc(s.text)}</div>
+          <div class="src-actions">
+            <button class="ghost" type="button" data-act="toggle">Show more</button>
+            <button class="ghost" type="button" data-act="copy">Copy path</button>
+          </div>
+        </article>
+      </div>`;
+  }
+
+  /* ---------- Loading and error states ---------- */
+
+  function showLoading() {
+    els.output.innerHTML = `
+      <section class="card loading" aria-busy="true">
+        <div class="card-head"><span class="eyebrow">Working on it</span></div>
+        <ol class="steps">
+          <li><span class="tick"></span>Reading the index</li>
+          <li><span class="tick"></span>Finding the most relevant code</li>
+          <li><span class="tick"></span>Writing a cited answer</li>
+        </ol>
+        <div style="margin-top: 18px">
+          <div class="skel" style="width: 92%"></div>
+          <div class="skel" style="width: 78%"></div>
+          <div class="skel" style="width: 60%"></div>
+        </div>
+      </section>`;
+
+    const items = [...els.output.querySelectorAll(".steps li")];
+    let step = 0;
+    const mark = () => {
+      items.forEach((li, idx) => {
+        li.classList.toggle("done", idx < step);
+        li.classList.toggle("current", idx === step);
+        li.classList.toggle("on", idx <= step);
+      });
+    };
+    mark();
+    // These steps are cosmetic: the server does not stream progress yet.
+    const timer = setInterval(() => {
+      if (step < items.length - 1) { step++; mark(); } else clearInterval(timer);
+    }, 1800);
+    return () => clearInterval(timer);
+  }
+
+  function leaveLoading() {
+    const card = els.output.querySelector(".loading");
+    if (!card) return Promise.resolve();
+    card.classList.add("leaving");
+    return new Promise((resolve) => setTimeout(resolve, 320));
+  }
+
+  function showError(title, message) {
+    els.output.innerHTML = `
+      <section class="card error" role="alert">
+        <div class="error-title">${esc(title)}</div>
+        <p class="notice">${esc(message)}</p>
+      </section>`;
+  }
+
+  function renderResult(repo, body) {
+    const blocks = renderAnswer(body.answer || "");
+    const answerHtml = blocks.length
+      ? blocks.map((b, i) => `<div class="blk" style="--i: ${i}">${b}</div>`).join("")
+      : `<p class="notice">The model returned an empty answer.</p>`;
+
+    const hasSources = Array.isArray(body.sources) && body.sources.length > 0;
+    const warning = body.missing_vectors > 0
+      ? `<p class="warn-line">${esc(body.missing_vectors)} chunks have no embedding yet, so they were skipped.</p>`
+      : "";
+
+    const sourcesHtml = hasSources
+      ? `
+        <section class="card" style="animation-delay: 120ms">
+          <div class="card-head"><span class="eyebrow">Sources · ${body.sources.length}</span></div>
+          <div class="src">${body.sources.map(sourceCard).join("")}</div>
+        </section>`
+      : `<p class="notice">Nothing to cite. Index this repository first with <code>python -m app.indexer &lt;url&gt;</code>.</p>`;
+
+    els.output.innerHTML = `
+      <section class="card">
+        <div class="card-head">
+          <span class="eyebrow">Answer · ${esc(repo.owner)}/${esc(repo.name)}</span>
+          <button class="ghost" type="button" data-act="copy-answer">Copy answer</button>
+        </div>
+        <div class="answer">${answerHtml}</div>
+        ${warning}
+      </section>
+      ${sourcesHtml}`;
+
+    els.output.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
+  }
+
+  /* ---------- Click handling inside the output (citations, source actions) ---------- */
+
+  els.output.addEventListener("click", (e) => {
+    const cite = e.target.closest(".cite");
+    if (cite) {
+      const card = document.getElementById(`src-${cite.dataset.n}`);
+      if (card) {
+        card.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+        card.classList.remove("flash");
+        void card.offsetWidth; // restart the flash animation
+        card.classList.add("flash");
+      }
+      return;
+    }
+
+    const act = e.target.closest("[data-act]");
+    if (!act) return;
+
+    if (act.dataset.act === "toggle") {
+      const card = act.closest(".source");
+      const open = card.classList.toggle("open");
+      act.textContent = open ? "Show less" : "Show more";
+    }
+
+    if (act.dataset.act === "copy") {
+      const card = act.closest(".source");
+      const text = `${card.querySelector(".path").textContent} ${card.querySelector(".lines").textContent}`;
+      navigator.clipboard?.writeText(text).then(() => flashLabel(act, "Copied ✓", "Copy path"));
+    }
+
+    if (act.dataset.act === "copy-answer") {
+      const text = els.output.querySelector(".answer")?.innerText || "";
+      navigator.clipboard?.writeText(text).then(() => flashLabel(act, "Copied ✓", "Copy answer"));
+    }
+  });
+
+  function flashLabel(el, temporary, original) {
+    el.textContent = temporary;
+    setTimeout(() => { el.textContent = original; }, 1400);
+  }
+
+  /* ---------- Main flow ---------- */
+
+  function setBusy(on) {
+    els.submit.classList.toggle("loading", on);
+    els.submit.disabled = on;
+    els.progress.classList.toggle("active", on);
+    els.submit.querySelector(".label").textContent = on ? "Thinking" : "Ask DevMind";
+  }
+
+  async function run() {
+    if (busy) return;
+
+    const repo = parseRepo(els.repo.value);
+    const question = els.question.value.trim();
+
+    if (!repo) {
+      showError("Repository format", "Use owner/name or a GitHub URL, for example pallets/click.");
+      els.repo.focus();
+      return;
+    }
+    if (!question) {
+      showError("Question missing", "Type a question about the repository first.");
+      els.question.focus();
+      return;
+    }
+
+    busy = true;
+    setBusy(true);
+    const stopSteps = showLoading();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000);
+
+    try {
+      const params = new URLSearchParams({ owner: repo.owner, name: repo.name, q: question, top_k: "5" });
+      const res = await fetch(`/ask?${params}`, { signal: controller.signal });
+      const body = await res.json().catch(() => ({}));
+      stopSteps();
+
+      if (!res.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : "Request failed.";
+        throw new ApiError(res.status, detail);
+      }
+
+      await leaveLoading();
+      renderResult(repo, body);
+      saveHistory({ repo: `${repo.owner}/${repo.name}`, q: question });
+    } catch (err) {
+      stopSteps();
+      await leaveLoading();
+      const [title, message] = describeError(err);
+      showError(title, message);
+    } finally {
+      clearTimeout(timeout);
+      busy = false;
+      setBusy(false);
+    }
+  }
+
+  /* ---------- Init ---------- */
+
+  updateCounter();
+  renderHistory();
+  checkHealth();
+  setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>
